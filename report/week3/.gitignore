@@ -1,0 +1,3 @@
+# Kernel matrices and views (hundreds of MB); regenerate with pipeline.py
+results/*/*.npz
+__pycache__/

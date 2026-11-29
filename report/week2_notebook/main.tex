@@ -2,6 +2,8 @@
 \usepackage{amsmath,amssymb}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{quantikz2}
 \usepackage[hidelinks]{hyperref}
 
 \begin{document}
@@ -13,7 +15,7 @@
 \maketitle
 
 \begin{abstract}
-We test, on three datasets, whether a bandwidth hyperparameter $\lambda$ keeps fidelity quantum kernels learnable as the qubit count grows. Following our proposal, an IQP kernel (all-to-all $ZZ$) and a Hamiltonian-evolution kernel are compared with a tuned RBF kernel on Fashion-MNIST images, AG News articles, and Speech Commands clips, reduced by PCA to 2--16 components, in exact and finite-shot simulation and under an IBM calibration noise model. At $\lambda=1$ the off-diagonal kernel variance decreases with the qubit count on every dataset. The decay is close to exponential on Fashion-MNIST; on Speech Commands it levels off because of nine pairs of identical training clips. At $n=16$ and the selected $\lambda$, the kernel spread is 202 to 1{,}561 times the 5{,}000-shot noise floor and test accuracy is far above chance. We find no significant difference from RBF on Fashion-MNIST, while on Speech Commands the IQP kernel is significantly worse than RBF, which triggers our falsifier for that kernel.
+We test, on three datasets, whether a bandwidth hyperparameter $\lambda$ keeps fidelity quantum kernels learnable as the qubit count grows. Following our proposal, an IQP kernel (all-to-all $ZZ$) and a Hamiltonian-evolution kernel are compared with a tuned RBF kernel on Fashion-MNIST images, AG News articles, and Speech Commands clips, reduced by PCA to 2--16 components, in exact and finite-shot simulation and under an IBM calibration noise model. At $\lambda=1$ the off-diagonal kernel variance decreases with the qubit count on every dataset. The decay is close to exponential on Fashion-MNIST; on Speech Commands it levels off because of nine pairs of identical training clips. At $n=16$ and the selected $\lambda$, the kernel spread is 202 to 1{,}561 times the 5{,}000-shot noise floor and test accuracy is far above chance. We find no significant difference from RBF on Fashion-MNIST, while on Speech Commands the IQP kernel is significantly worse than RBF, which triggers our falsifier for that kernel. For random inputs we derive closed-form kernel statistics. Fully scrambled states give a variance slope of $-2\ln2$ and need $2^{n}$ shots, which matches the IQP kernel at $\lambda=1$ on Fashion-MNIST and on Speech Commands without duplicates; scaling the bandwidth as $1/\sqrt{n}$ reduces this to a number of shots linear in $n$ for RBF and angle kernels.
 \end{abstract}
 
 \section{Introduction}
@@ -28,15 +30,79 @@ This stage covers the simulation part of the proposal (no hardware run) and adds
 \section{Methods}
 \textbf{Data.} Each dataset is a balanced binary task with 1{,}200 training and 200 held-out test samples drawn from the official partitions (seeds 42 and 43). \emph{Fashion-MNIST}~\cite{xiao2017fashion}: T-shirt/top vs.\ Pullover, 784 pixels. \emph{AG News}~\cite{zhang2015character}: Business vs.\ Sci/Tech, 1{,}000-term TF-IDF vectors with the vocabulary fitted on 20{,}000 disjoint training articles. \emph{Speech Commands v0.02}~\cite{warden2018speech}: ``yes'' vs.\ ``no'', 800 log-mel features per one-second clip; the official split keeps speakers apart. Five fixed stratified folds (960/240) are used for model selection; a standardizer and 16-component PCA are fit on each fold's training rows, and the first $n\in\{2,4,\dots,16\}$ components form the sweep.
 
-\textbf{Kernels.} The IQP map applies $U_Z(\lambda\mathbf{x})H^{\otimes n}U_Z(\lambda\mathbf{x})H^{\otimes n}$ with $U_Z(\mathbf{u})=\exp(i\sum_j u_jZ_j+i\sum_{j<k}u_ju_kZ_jZ_k)$ on $n$ qubits. The Hamiltonian map evolves a fixed Haar-random product state on $n+1$ qubits under nearest-neighbour Heisenberg bonds weighted by $\lambda x_j$, with $T=40$ Trotter steps. The kernel is $K_{ij}=|\langle\psi(\mathbf{x}_j)|\psi(\mathbf{x}_i)\rangle|^{2}$, computed from exact statevectors and checked against Qiskit circuits to within $10^{-13}$. At $n=16$ an IQP feature map has 240 two-qubit rotations (480 CX after compilation to all-to-all connectivity, depth 142); the 17-qubit Hamiltonian map has 1{,}920 (3{,}840 CX, depth 1{,}412). A kernel circuit doubles these counts.
+\textbf{Kernels} (Figs.~\ref{fig:circuits} and~\ref{fig:land}). The IQP map applies $U_Z(\lambda\mathbf{x})H^{\otimes n}U_Z(\lambda\mathbf{x})H^{\otimes n}$ with $U_Z(\mathbf{u})=\exp(i\sum_j u_jZ_j+i\sum_{j<k}u_ju_kZ_jZ_k)$ on $n$ qubits. The Hamiltonian map evolves a fixed Haar-random product state on $n+1$ qubits under nearest-neighbour Heisenberg bonds $h_{j,j+1}=X_jX_{j+1}+Y_jY_{j+1}+Z_jZ_{j+1}$ weighted by $\lambda x_j$, with $T=40$ Trotter steps. The kernel is $K_{ij}=|\langle\psi(\mathbf{x}_j)|\psi(\mathbf{x}_i)\rangle|^{2}$, computed from exact statevectors and checked against Qiskit circuits to within $10^{-13}$. At $n=16$ an IQP feature map has 240 two-qubit rotations (480 CX after compilation to all-to-all connectivity, depth 142); the 17-qubit Hamiltonian map has 1{,}920 (3{,}840 CX, depth 1{,}412). A kernel circuit doubles these counts.
 
 \textbf{Selection, shots, and noise.} $\lambda\in\{10^{-3},10^{-2},10^{-1},1\}$ (RBF: $\gamma\in\{10^{-4},\dots,10^{-1}\}$) and 18 values of $C$ from 0.006 to 1{,}024 are chosen by five-fold accuracy, separately for exact and 5{,}000-shot kernels; the other shot counts reuse the 5{,}000-shot choice. The RBF kernel is always exact. Finite-shot entries are binomial draws for $N\in\{10^{2},10^{3},5{\times}10^{3},10^{4},10^{5}\}$, and noisy training matrices are projected onto the nearest PSD matrix. H1 uses all 719{,}400 training pairs with a 1{,}000-sample bootstrap. Noise uses Qiskit Aer with an archived IBM Manila calibration snapshot (2024-05-27).
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.63\textwidth]{figures/concentration_fmnist.png}
+\resizebox{0.93\textwidth}{!}{\input{figures/circuits.tex}}
+\caption{Feature maps and kernel circuit. (a) IQP map for four components, $u_j=\lambda x_j$; connected dots are the $ZZ$ rotations of (d), one for every pair of qubits. (b) Hamiltonian map for three components on four qubits; $\theta_j,\phi_j$ prepare a fixed Haar-random product state. (c) Compute--uncompute circuit: $K_{ij}$ is the probability of measuring all zeros. (e) The three commuting rotations of one bond, each with angle $2\lambda x_j/T$.}
+\label{fig:circuits}
+\end{figure*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.97\columnwidth]{figures/kernel_landscapes.pdf}
+\caption{Kernel value $K(\mathbf{x},\mathbf{x}_0)$ over two components, with $\mathbf{x}_0=(1,0.5)$ marked. At small $\lambda$ all kernels vary smoothly around $\mathbf{x}_0$; at $\lambda=1$ the quantum kernels oscillate and have large values far from $\mathbf{x}_0$, unlike RBF.}
+\label{fig:land}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/concentration_fmnist.png}
 \caption{Fashion-MNIST: exact off-diagonal kernel variance vs.\ physical qubits for each bandwidth and the log-linear fit at $\lambda=1$ (right).}
 \label{fig:conc}
+\end{figure*}
+
+\section{Analytical Results for Random Inputs}
+Let $\mathbf{x},\mathbf{x}'$ be independent draws from one distribution, let $\rho$ be the average of $|\psi(\mathbf{x})\rangle\langle\psi(\mathbf{x})|$, and let $q$ be the number of qubits with $D=2^{q}$.
+
+\textbf{Lower bound.} For any input distribution, $E[K]=\mathrm{tr}(\rho^{2})\geq 1/D$. Applied to two copies, whose average state lives in the symmetric subspace of dimension $D(D+1)/2$, the same argument gives $E[K^{2}]\geq 2/(D(D+1))$. Both bounds are reached by Haar-random states, for which
+\begin{equation}
+\mathrm{Var}(K)=\tfrac{D-1}{D^{2}(D+1)}\approx 4^{-q},\quad \tfrac{E[K(1-K)]}{\mathrm{Var}(K)}=2^{q}.
+\label{eq:haar}
+\end{equation}
+The slope of $\ln\mathrm{Var}$ is then $-2\ln2\approx-1.386$ per qubit, and the number of shots at which noise equals spread is exactly $2^{q}$: 5{,}000 shots suffice only up to $q=\log_2 5000\approx12.3$.
+
+\begin{table}[t]
+\centering
+\caption{Closed Forms for $\mathbf{x},\mathbf{x}'\sim\mathcal{N}(0,I_n)$}
+\label{tab:closed}
+\setlength{\tabcolsep}{2.7pt}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{lcccc}
+\toprule
+Kernel & $E[K]$ & $E[K^{2}]$ & Slope & $\gamma_{\mathrm{eff}}$ \\
+\midrule
+RBF & $(1+4\gamma)^{-n/2}$ & $(1+8\gamma)^{-n/2}$ & $-1.10$ & $\gamma$ \\
+Angle & $\bigl(\tfrac{1+a}{2}\bigr)^{n}$ & $\bigl(\tfrac{3+4a+a^{4}}{8}\bigr)^{n}$ & $-0.58$ & $\lambda^{2}/4$ \\
+Haar & $2^{-n}$ & $2/(2^{n}(2^{n}+1))$ & $-1.39$ & -- \\
+IQP & Eq.~(\ref{eq:iqp}) (1 round) & -- & -- & $\lambda^{2}$ \\
+Ham. & -- & -- & -- & $\tfrac{8}{3}\lambda^{2}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\footnotesize $a=e^{-\lambda^{2}}$. Angle: one $R_y(\lambda x_j)$ per qubit, $K=\prod_j\cos^{2}(\lambda(x_j-x_j')/2)$. Slope: large-$n$ slope of $\ln\mathrm{Var}(K)$ at $\lambda=\gamma=1$. Ham.: average over Haar-random initial product states.}
+\end{table}
+
+\textbf{Common kernels.} Table~\ref{tab:closed} follows from Gaussian integrals, one factor per component. For one IQP round, the phase of bit string $z$ depends only on $s_z=\sum_j u_jz_j$, since $\sum_{j<k}u_ju_kz_jz_k=(s_z^{2}-\sum_ju_j^{2})/2$. With $v_M=\lambda^{2}\sum_{j\in M}\sigma_j^{2}$ and $v=\lambda^{2}\sum_{j}\sigma_j^{2}$ for independent $x_j\sim\mathcal{N}(0,\sigma_j^{2})$, averaging over all $2^{n}$ sets $M\subseteq\{1,\dots,n\}$ of differing bits gives
+\begin{equation}
+E[K]=2^{-n}\sum_{M}\frac{e^{-4v_M/Q_M}}{Q_M},\ \ Q_M=1+4v_M(v-v_M).
+\label{eq:iqp}
+\end{equation}
+For $\sigma_j=1$, fixed $\lambda$ and large $n$ this falls only as $1/(\lambda^{4}n^{2})$, a power law. Exponential concentration needs a large total variance $v$, so that $2^{-n}$ dominates.
+
+\textbf{Small bandwidth.} To second order in $\lambda$, both maps give $1-K=\gamma_{\mathrm{eff}}\|\mathbf{x}-\mathbf{x}'\|^{2}$, the same as an RBF kernel: $\gamma_{\mathrm{eff}}=\lambda^{2}$ for IQP, and $\tfrac{8}{3}\lambda^{2}$ for the Hamiltonian map on average over initial states. A small enough $\lambda$ therefore turns the quantum kernels into RBF-like kernels.
+
+\textbf{Scaled bandwidth.} With $\gamma=g/n$, the RBF closed form gives $\mathrm{Var}(K)\to8g^{2}e^{-4g}/n$, largest at $g=\tfrac12$. The shots at which noise equals spread are then $\tfrac{e-1}{2}n\approx0.86\,n$ instead of $2^{n}$. In simulation with matched $\gamma_{\mathrm{eff}}$, the IQP and Hamiltonian kernels need 21 and 10 shots at $n=16$, against 14 for RBF and 65{,}536 for Haar states (Fig.~\ref{fig:random}b). At $\lambda=1$ the IQP variance on these inputs decays more slowly than exponentially (Fig.~\ref{fig:random}a), in line with~(\ref{eq:iqp}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/random_inputs.pdf}
+\caption{Closed forms (lines) and exact simulation (markers). (a) Kernel variance for standard normal inputs. (b) Shots at which the single-entry noise equals the spread when the bandwidth is scaled so that $\gamma_{\mathrm{eff}}=1/(2n)$. (c) Mean off-diagonal value of the two-round IQP kernel on the datasets at $\lambda=1$; lines are the one-round formula~(\ref{eq:iqp}) with the measured component variances and no fitted parameter. Simulations in (a) and (b) use 1{,}200 random points; the Haar lines are for $q=n$ qubits.}
+\label{fig:random}
 \end{figure*}
 
 \section{Results}
@@ -84,6 +150,8 @@ Speech$^{\dagger}$ & IQP & $-1.36$ & $>0.999$ & 0.919 & -- \\
 
 \textbf{Concentration (H1).} At $\lambda=1$ every 95\% interval of the slope lies below zero, so H1 is not rejected by our criterion. That criterion only tests the sign of the slope. The exponential form fits well on Fashion-MNIST (Fig.~\ref{fig:conc}) and for the Hamiltonian kernel on AG News, but a power law fits the AG News IQP kernel better (Table~\ref{tab:conc}). On Speech Commands the variance stops decreasing near $1.25\times10^{-5}$. This equals $9/719{,}400$, the contribution of nine pairs of byte-identical training clips, whose kernel value is 1 at every width. Without them the decay is close to exponential ($R^{2}\geq0.998$).
 
+\textbf{Comparison with theory.} On Fashion-MNIST and Speech Commands (without the duplicates) the total PCA variance is large (550 and 714), and for $6\leq n\leq12$ the IQP variance at $\lambda=1$ is 1.01 to 1.07 times the Haar value~(\ref{eq:haar}). The slopes of $-1.34$ and $-1.36$ are consistent with $-1.386$ plus the small upward deviation at $n\geq14$. The ratio of spread to 5{,}000-shot noise drops from 1.27 and 1.24 at $n=12$ to 0.35 and 0.32 at $n=14$, crossing 1 where~(\ref{eq:haar}) predicts ($q\approx12.3$); on these two datasets, the IQP kernel at $\lambda=1$ would fail criterion (a) at $n=16$ (for Speech, without the duplicates). Formula~(\ref{eq:iqp}) predicts the mean kernel value at $n=16$ as $1.99\times10^{-5}$ and $1.81\times10^{-5}$, against measured $2.11\times10^{-5}$ and $1.79\times10^{-5}$ (Fig.~\ref{fig:random}c). On AG News the total variance is only 67, and the formula gives the slower decay in shape but is 4.6 times too low at $n=16$; Gaussian inputs with the same variances agree with the formula, so the excess comes from the data not being Gaussian. At $\lambda=0.01$ and $n=16$ the IQP kernel entries correlate with an RBF kernel at $\gamma=\lambda^{2}$ at 0.995, 0.99995, and 0.988 (Fashion-MNIST, AG News, Speech); as expected, the agreement is best where the total variance is smallest.
+
 \textbf{Measurability (H2a, b).} The selected bandwidth is small ($\lambda^{*}=0.01$, or 0.1 on AG News), and the spread there exceeds the 5{,}000-shot floor by a factor of 202 to 1{,}561 (Table~\ref{tab:conc}); 4 to 25 shots would already bring the noise below the spread. At $n=16$ both quantum kernels are far above chance (binomial $p\le1.3\times10^{-12}$). A tuned $\lambda$ also beats $\lambda=1$ in the 20-seed Hamiltonian control at $n=4$: 94.0\% vs.\ 81.8\% (Fashion-MNIST), 79.2\% vs.\ 67.4\% (AG News), and 81.0\% vs.\ 63.5\% (Speech).
 
 \textbf{Comparison with RBF (H2c).} On AG News the IQP kernel beats RBF (13 vs.\ 4 discordant samples, $p=0.049$). On Speech Commands it is significantly worse (0 vs.\ 8, $p=0.008$), so \emph{H2 is rejected for the IQP kernel on Speech Commands}. No rejection criterion is met for the other cases; a non-significant test does not establish equal performance.
@@ -97,7 +165,7 @@ A small bandwidth keeps the kernel spread well above the shot-noise floor on all
 
 Overall, no model is best on every dataset. RBF is best on two of three and needs no circuits. The Hamiltonian kernel never differs significantly from RBF, but its map needs eight times the CX gates of $ZZ$ at $n=16$ and loses most of its self-overlap in the noise model. The $ZZ$ kernel is cheaper, but its result depends on the dataset. We find no consistent quantum advantage.
 
-\textbf{Limitations.} The Fashion-MNIST sweep was loaded from stored results and not recomputed here. Each result uses one 200-sample test set, and six McNemar tests were run without multiplicity correction. The grids have four values, and the exact Fashion-MNIST winners at $n=16$ sit at the lowest. Eight of the nine duplicate Speech pairs span two folds; no test clip is identical to a training clip. No hardware was used here; a separate earlier implementation was run on \texttt{ibm\_marrakesh} (branch \texttt{experimentation}).
+\textbf{Limitations.} The Fashion-MNIST sweep was loaded from stored results and not recomputed here, except the IQP kernel at $\lambda=1$, whose variance slope ($-1.34$) was reproduced. The closed forms assume independent Gaussian inputs, Eq.~(\ref{eq:iqp}) covers one of the two IQP rounds, and measurability by criterion (a) does not guarantee accuracy. Each result uses one 200-sample test set, and six McNemar tests were run without multiplicity correction. The grids have four values, and the exact Fashion-MNIST winners at $n=16$ sit at the lowest. Eight of the nine duplicate Speech pairs span two folds; no test clip is identical to a training clip. No hardware was used here; a separate earlier implementation was run on \texttt{ibm\_marrakesh} (branch \texttt{experimentation}).
 
 \textbf{Future directions.} (i) Finer, wider $\lambda$ and $\gamma$ grids; (ii) repeated splits with multiplicity correction, to test whether the AG News and Speech differences persist; (iii) Speech Commands without duplicates; (iv) a shallower Hamiltonian map, since 10 instead of 40 Trotter steps changed accuracy by at most 0.5 points with a quarter of the gates; (v) IBM hardware runs at 2--3 qubit counts with a current calibration.
 

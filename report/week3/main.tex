@@ -1,0 +1,337 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{quantikz2}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+
+\begin{document}
+
+\title{Kernel Concentration and Bandwidth Scaling\\in Quantum Kernel Methods}
+
+\author{\IEEEauthorblockN{Muhammad Ahmad Masood and Muhammad Waqas}}
+
+\maketitle
+
+\begin{abstract}
+We study how fast fidelity quantum kernels concentrate as the qubit count grows and whether a bandwidth $\lambda$ restores learnability. Features are rescaled to $[0,\pi]$, and an IQP ($ZZ$) kernel and a Hamiltonian-evolution kernel are swept over $\lambda$ and 2--16 components on six datasets of four kinds (images, text, audio, tabular, plus synthetic), against SVMs with RBF, Laplacian and linear kernels. We derive universal lower bounds, the Haar limit ($2^{n}$ shots), an exact mean for one IQP round, and a bound showing that for \emph{any} data in $[0,\pi]^{n}$ a bandwidth $\lambda\propto1/n$ keeps every kernel value near 1, makes the variance scale as $\lambda^{4}$ and needs only polynomially many shots, while reducing the kernel to an RBF kernel. The data confirm this: at small $\lambda$ the variance grows with slope 4.0 in $\lambda$ on all six datasets. At $\lambda=1$ the IQP variance falls on every dataset (slopes $-0.64$ to $-1.04$ per qubit), and its accuracy drops to 52--91\% at $n=16$; the Hamiltonian kernel decays much more slowly. With $\lambda$ chosen by cross-validation, no quantum kernel is rejected by our falsifier on any dataset and none is significantly worse than RBF, but none is significantly better than all classical kernels either. On \texttt{ibm\_marrakesh}, device noise alone made the spread indistinguishable from shot noise at six qubits on all three main datasets.
+\end{abstract}
+
+\section{Introduction}
+Fidelity quantum kernels compare data points through the overlap of encoded states~\cite{havlicek2019supervised,schuld2019feature}. As the number of qubits grows, these overlaps can concentrate exponentially around a common value, so the kernel matrix approaches the identity and cannot be estimated with a polynomial number of shots~\cite{thanasilp2024concentration,huang2021power}. Rescaling the inputs by a bandwidth $\lambda<1$ can restore generalization~\cite{shaydulin2022bandwidth,canatar2022bandwidth}.
+
+\textbf{Research question.} How fast do quantum kernel values concentrate as the qubit count grows, and does a bandwidth hyperparameter restore learnability?
+
+\textbf{Hypotheses and falsifier} (from our proposal). \emph{H1:} at $\lambda=1$ the off-diagonal variance decays exponentially with the qubit count; it is rejected unless the 95\% interval of the slope of $\ln\mathrm{Var}(K_{ij})$ lies below zero. \emph{H2:} with a cross-validated $\lambda^{*}$, at $n=16$ and 5{,}000 shots, the kernel stays measurable and accurate; it is rejected if (a) $\mathrm{Var}(K_{ij})<\overline{K_{ij}(1-K_{ij})}/5000$, (b) accuracy is not above chance (one-sided binomial test), or (c) accuracy is significantly below the tuned RBF kernel (exact two-sided McNemar test, $\alpha=0.05$).
+
+\textbf{This report.} Weeks 1 and 2 built a leakage-free pipeline and tested H1 and H2 in exact, finite-shot and noise-model simulation on Fashion-MNIST, AG News and Speech Commands. Week 3 adds (i) derivations of the kernel statistics, which say which parts of the behaviour hold for every dataset and which depend on the data, (ii) a test of these predictions on six datasets of four kinds, and (iii) a run on IBM hardware for all three main datasets with one identical design.
+
+\section{Methods}
+\label{sec:methods}
+\textbf{Main datasets.} Each is a balanced binary task with 1{,}200 training and 200 held-out test samples from the official partitions (seeds 42 and 43). \emph{Fashion-MNIST}~\cite{xiao2017fashion}: T-shirt/top vs.\ Pullover, 784 pixels. \emph{AG News}~\cite{zhang2015character}: Business vs.\ Sci/Tech, 1{,}000-term TF-IDF vectors. \emph{Speech Commands v0.02}~\cite{warden2018speech}: ``yes'' vs.\ ``no'', 800 log-mel features, speakers kept apart. Five fixed stratified folds (960/240) are used for model selection.
+
+\textbf{Additional datasets.} Three datasets that ship with scikit-learn~\cite{pedregosa2011scikit}, so nothing is downloaded: \emph{Digits}, 1{,}400 random $8\times8$ handwritten digits (64 pixels), even vs.\ odd; \emph{Breast cancer}, all 569 samples with 30 tabular measurements, malignant vs.\ benign; and \emph{Synthetic}, 1{,}400 points from two isotropic Gaussian classes in 50 dimensions. Each has a stratified test split of 200 samples (100 for breast cancer) and five stratified folds. Together with the main three, these are six datasets of four kinds: images, text, audio and tabular, plus a controlled Gaussian set.
+
+\textbf{Preprocessing.} For every dataset and every fold, a standardizer, a 16-component PCA and a per-component min--max scaling to $[0,\pi]$ are fit on the training rows only and then applied to the held-out rows (which may fall slightly outside $[0,\pi]$). The first $n\in\{2,4,\dots,16\}$ components form the sweep. Week 2 used the same pipeline without the last step.
+
+\textbf{Feature maps} (Fig.~\ref{fig:circuits}). The IQP map applies $U_Z(\lambda\mathbf{x})H^{\otimes n}U_Z(\lambda\mathbf{x})H^{\otimes n}$ with $U_Z(\mathbf{u})=\exp(i\sum_ju_jZ_j+i\sum_{j<k}u_ju_kZ_jZ_k)$ on $n$ qubits. The Hamiltonian map evolves a fixed Haar-random product state on $n+1$ qubits under nearest-neighbour Heisenberg bonds $h_{j,j+1}=X_jX_{j+1}+Y_jY_{j+1}+Z_jZ_{j+1}$ weighted by $\lambda x_j$, with $T=40$ Trotter steps. The kernel $K_{ij}=|\langle\psi(\mathbf{x}_j)|\psi(\mathbf{x}_i)\rangle|^{2}$ is computed from exact statevectors, checked against Qiskit circuits to within $10^{-13}$. At $n=16$ the IQP map has 240 two-qubit rotations (480 CX, depth 142) and the 17-qubit Hamiltonian map 1{,}920 (3{,}840 CX, depth 1{,}412); a kernel circuit doubles these counts.
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.9\textwidth}{!}{\input{figures/circuits.tex}}
+\caption{Feature maps and kernel circuit. (a) IQP map for four components, $u_j=\lambda x_j$; connected dots are the $ZZ$ rotations of (d), one for every pair of qubits. (b) Hamiltonian map for three components on four qubits; $\theta_j,\phi_j$ prepare a fixed Haar-random product state. (c) Compute--uncompute circuit: $K_{ij}$ is the probability of measuring all zeros. (e) The three commuting rotations of one bond, each with angle $2\lambda x_j/T$.}
+\label{fig:circuits}
+\end{figure*}
+
+\textbf{Classical baselines.} SVMs on the same features with an RBF kernel $e^{-\gamma\|\boldsymbol{\delta}\|_2^{2}}$, a Laplacian kernel $e^{-\gamma\|\boldsymbol{\delta}\|_1}$ and a linear kernel.
+
+\textbf{Bandwidth sweep and selection.} $\lambda\in\{0.003,0.01,0.03,0.1,0.3,1\}$ for both quantum maps, $\gamma$ at 11 log-spaced values from $10^{-4}$ to 10 for RBF and Laplacian, and 18 values of $C$ from 0.006 to 1{,}024. For every model, $n$ and $\lambda$ (or $\gamma$), $C$ is chosen by five-fold accuracy and the model is refit on all training rows and scored once on the test split; the reported model at each $n$ is the $\lambda$ (or $\gamma$) with the best five-fold accuracy, ties going to the smaller value. Quantum kernels are evaluated exactly and with 5{,}000 binomial shots per entry, with selection repeated under shots and noisy training matrices projected onto the nearest PSD matrix. Concentration statistics use all off-diagonal pairs of the training kernel (719{,}400 for 1{,}200 rows), and slope intervals a 1{,}000-sample bootstrap over points.
+
+\textbf{Hardware.} One SamplerV2 job ran on \texttt{ibm\_marrakesh} on 2026-11-29: the IQP map at $\lambda=1$ for $n=2,4,6$ on 10 training points per main dataset (5 per class), with all 45 off-diagonal pairs and 5 diagonal circuits per block, i.e.\ 450 circuits at 1{,}000 shots, charged 125~s of QPU time. These circuits were prepared before the rescaling was adopted and use the Week 2 features (standardization and PCA, without the $[0,\pi]$ step). Circuits were transpiled against the live device target at optimization level 3, with a barrier between $U(\mathbf{x}_i)$ and $U^{\dagger}(\mathbf{x}_j)$ so that diagonal circuits are not cancelled; after transpilation they contain 4, 66 and 206 two-qubit gates for $n=2,4,6$ (depth up to 457). Before submission, the logical circuits matched the statevector kernel to $10^{-9}$, and ideal simulation of the transpiled circuits agreed with the exact kernel within shot noise (largest $|z|=4.2$ of 450). The same circuits were also sampled under Qiskit Aer's noise model built from that day's device calibration. The spread is reported as the excess variance, i.e.\ the sample variance minus the estimated shot-noise variance $\overline{\hat K(1-\hat K)}/(N-1)$, with 95\% intervals from a bootstrap over points.
+
+\section{Theory}
+\label{sec:theory}
+Let $\mathbf{x},\mathbf{x}'$ be independent draws from an input distribution $P$, let $|\psi(\mathbf{x})\rangle$ be the encoded pure state on $q$ qubits, $D=2^{q}$, $P_{\mathbf{x}}=|\psi(\mathbf{x})\rangle\langle\psi(\mathbf{x})|$, and $K=|\langle\psi(\mathbf{x}')|\psi(\mathbf{x})\rangle|^{2}=\mathrm{tr}(P_{\mathbf{x}}P_{\mathbf{x}'})$. For a dataset, expectations over $P$ are replaced by averages over off-diagonal pairs.
+
+\textbf{Shot noise.} With $N$ shots the estimate $\hat K=B/N$, $B\sim\mathrm{Bin}(N,K)$, has variance $K(1-K)/N$. We call
+\begin{equation}
+N^{*}=E[K(1-K)]/\mathrm{Var}(K)
+\label{eq:nstar}
+\end{equation}
+the number of shots at which the noise of one entry equals the spread of the kernel; criterion (a) fails exactly when $N<N^{*}$.
+
+\begin{lemma}[Universal lower bounds]\label{lem:bounds}
+For every input distribution, $E[K]\geq 1/D$ and $E[K^{2}]\geq 2/(D(D+1))$, with equality if and only if the encoded states form a 1-design (resp.\ a 2-design).
+\end{lemma}
+\begin{IEEEproof}
+By independence, $E[K]=\mathrm{tr}(E[P_{\mathbf{x}}]\,E[P_{\mathbf{x}'}])=\mathrm{tr}(\rho^{2})$ with $\rho=E[P_{\mathbf{x}}]$. With eigenvalues $p_i\geq0$, $\sum_ip_i=1$, Cauchy--Schwarz gives $\sum_ip_i^{2}\geq1/D$, with equality only for $\rho=I/D$. Likewise $K^{2}=\mathrm{tr}(P_{\mathbf{x}}^{\otimes2}P_{\mathbf{x}'}^{\otimes2})$, so $E[K^{2}]=\mathrm{tr}(\Omega^{2})$ with $\Omega=E[P_{\mathbf{x}}^{\otimes2}]$, a density matrix supported on the symmetric subspace of dimension $D(D+1)/2$; the same argument applies.
+\end{IEEEproof}
+
+\begin{proposition}[Haar limit]\label{prop:haar}
+For Haar-random states, $E[K]=1/D$, $E[K^{2}]=2/(D(D+1))$, and
+\begin{equation}
+\mathrm{Var}(K)=\frac{D-1}{D^{2}(D+1)},\qquad N^{*}=D=2^{q}.
+\label{eq:haar}
+\end{equation}
+\end{proposition}
+\begin{IEEEproof}
+Haar states form a 2-design, so both bounds of Lemma~\ref{lem:bounds} hold with equality. Then $E[K(1-K)]=1/D-2/(D(D+1))=(D-1)/(D(D+1))$, and dividing by the variance gives $D$.
+\end{IEEEproof}
+Hence a fully scrambling map has $\ln\mathrm{Var}(K)$ falling by $2\ln2\approx1.386$ per qubit, and with $N$ shots criterion (a) fails as soon as $q>\log_2N$, i.e.\ beyond $q\approx12.3$ for $N=5{,}000$.
+
+\begin{theorem}[One IQP round, Gaussian inputs]\label{thm:iqp}
+Let $|\psi(\mathbf{x})\rangle=U_Z(\lambda\mathbf{x})H^{\otimes n}|0^{n}\rangle$ with the all-to-all $U_Z$ of Section~\ref{sec:methods}, and let the $x_j\sim\mathcal{N}(0,\sigma_j^{2})$ be independent. With $v_M=\lambda^{2}\sum_{j\in M}\sigma_j^{2}$, $v=v_{\{1,\dots,n\}}$ and $Q_M=1+4v_M(v-v_M)$,
+\begin{equation}
+E[K]=2^{-n}\sum_{M\subseteq\{1,\dots,n\}}\frac{e^{-4v_M/Q_M}}{Q_M}.
+\label{eq:iqp}
+\end{equation}
+\end{theorem}
+\begin{IEEEproof}
+Label basis states by $z\in\{\pm1\}^{n}$ and write $u=\lambda\mathbf{x}$, $s_z=\sum_ju_jz_j$. Because $\sum_{j<k}u_ju_kz_jz_k=(s_z^{2}-\sum_ju_j^{2})/2$, the state is $2^{-n/2}\sum_ze^{i\phi_z}|z\rangle$ with $\phi_z=s_z+s_z^{2}/2$ up to a global phase. Then $K=|2^{-n}\sum_ze^{i(\phi_z(\mathbf{x})-\phi_z(\mathbf{x}'))}|^{2}$, and independence of $\mathbf{x},\mathbf{x}'$ gives $E[K]=2^{-2n}\sum_{z,w}|c_{zw}|^{2}$ with $c_{zw}=E\,e^{i(\phi_z-\phi_w)}$. If $z,w$ differ on the set $M$, write $s_z=A+B$, $s_w=A-B$ with $A=\sum_{j\notin M}u_jz_j\sim\mathcal{N}(0,v-v_M)$ and $B=\sum_{j\in M}u_jz_j\sim\mathcal{N}(0,v_M)$ independent. Then $\phi_z-\phi_w=2B(1+A)$, and the Gaussian integrals $E_B\,e^{2iB(1+A)}=e^{-2v_M(1+A)^{2}}$ and $E_A\,e^{-c(1+A)^{2}}=(1+2c\,(v-v_M))^{-1/2}e^{-c/(1+2c(v-v_M))}$ with $c=2v_M$ give $|c_{zw}|^{2}=Q_M^{-1}e^{-4v_M/Q_M}$. Summing over $z$ and over the $2^{n}$ sets $M$ gives~(\ref{eq:iqp}).
+\end{IEEEproof}
+
+\begin{corollary}\label{cor:limits}
+(i) If every $\sigma_j>0$, then $E[K]\to2^{-n}$ as $\lambda\to\infty$: the same Haar value for every Gaussian dataset. (ii) Each $M\neq\emptyset$ contributes about $1/(1+4v_M(v-v_M))$, and a typical $M$ carries half the variance, so
+\begin{equation}
+E[K]\approx2^{-n}+\frac{1}{1+\lambda^{4}V^{2}},\qquad V=\textstyle\sum_j\sigma_j^{2}.
+\label{eq:rule}
+\end{equation}
+The decay is exponential while $2^{-n}$ dominates, and turns into a much slower decline once $n$ passes $n_c\approx2\log_2(\lambda^{2}V)$. For unit variances, $V=n$ and $E[K]\sim1/(\lambda^{4}n^{2})$, a power law.
+\end{corollary}
+\begin{IEEEproof}
+(i) For $\emptyset\neq M\neq\{1..n\}$, $Q_M\to\infty$; for the full set $Q_M=1$ and $e^{-4v}\to0$; the empty set contributes 1. (ii) The exponent $4v_M/Q_M$ is at most $1/(v-v_M)$ and is small when $v$ is large; replacing $v_M$ by $v/2$ in $Q_M$ gives~(\ref{eq:rule}).
+\end{IEEEproof}
+So whether a dataset concentrates exponentially at $\lambda=1$ is decided by one number, the total variance $V$ of its features in bandwidth units: the limit is the same for every dataset, but the speed is not.
+
+\begin{proposition}[Small bandwidth]\label{prop:small}
+With $\boldsymbol{\delta}=\mathbf{x}-\mathbf{x}'$: for the two-round IQP map, $K=1-\lambda^{2}\|\boldsymbol{\delta}\|^{2}+O(\lambda^{3})$; for the Hamiltonian map, $K=1-\lambda^{2}\mathrm{Var}_{\phi_0}(\sum_j\delta_jh_j)+O(\lambda^{3})$, whose average over Haar-random product states $\phi_0$ is $\tfrac{8}{3}\lambda^{2}\|\boldsymbol{\delta}\|^{2}$.
+\end{proposition}
+\begin{IEEEproof}
+IQP: $HU_Z(u)H=\exp(i\sum_ju_jX_j+i\sum_{j<k}u_ju_kX_jX_k)$ and $U_Z(u)|0^{n}\rangle$ is a phase, so to first order $|\psi\rangle=e^{i\alpha}(|0^{n}\rangle+i\sum_ju_j|e_j\rangle+|r\rangle)$ with $|r\rangle=O(\lambda^{2})$ and, by normalization, $\mathrm{Re}\langle0^{n}|r\rangle=-\|u\|^{2}/2+O(\lambda^{3})$. The overlap is $1+u\cdot u'-\|u\|^{2}/2-\|u'\|^{2}/2+i\,O(\lambda^{2})$, whose squared modulus is $1-\|u-u'\|^{2}+O(\lambda^{3})$. Hamiltonian: the evolution is $e^{-i\lambda G(\mathbf{x})}$ up to $O(\lambda^{2})$ Trotter and commutator terms, $G(\mathbf{x})=\sum_jx_jh_j$; the $O(\lambda^{2})$ commutator term has an imaginary expectation and drops out of the modulus, leaving $1-\lambda^{2}\mathrm{Var}_{\phi_0}(G(\boldsymbol{\delta}))$. With $h_j=2\,\mathrm{SWAP}_j-I$ and a product state $\otimes_k|a_k\rangle$, $\mathrm{Var}(h_j)=4(1-s_j^{2})$ with $s_j=|\langle a_j|a_{j+1}\rangle|^{2}$, bonds without a common qubit are uncorrelated, and averaging over the shared qubit of two neighbouring bonds makes their covariance vanish. For Haar qubits $s_j$ is uniform on $[0,1]$, so $E[\mathrm{Var}(h_j)]=4(1-\tfrac13)=\tfrac83$.
+\end{IEEEproof}
+At small $\lambda$ both quantum kernels therefore agree with an RBF kernel $e^{-\gamma\|\boldsymbol{\delta}\|^{2}}$ to second order, with $\gamma=\lambda^{2}$ (IQP) and $\tfrac83\lambda^{2}$ (Hamiltonian, on average).
+
+\begin{theorem}[Bandwidth scaling for every dataset]\label{thm:universal}
+Let all inputs lie in $[0,\pi]^{n}$, as after our rescaling, with no other assumption on the data. Then for every pair of inputs
+\begin{align}
+\text{IQP:}\quad K&\geq1-4\lambda^{2}\|\boldsymbol{\delta}\|_1^{2}\,(1+\lambda n\pi)^{2},\label{eq:lipiqp}\\
+\text{Hamiltonian:}\quad K&\geq1-9\lambda^{2}\|\boldsymbol{\delta}\|_1^{2}.\label{eq:lipham}
+\end{align}
+With $\lambda=c/(n\pi)$, every kernel value is at least $1-4c^{2}(1+c)^{2}$ (IQP) or $1-9c^{2}$ (Hamiltonian), for every $n$ and every dataset.
+\end{theorem}
+\begin{IEEEproof}
+For pure states, $1-|\langle a|b\rangle|^{2}\leq2(1-|\langle a|b\rangle|)\leq\|a-b\|^{2}$ for any choice of global phases. Along the segment $\mathbf{x}(t)=\mathbf{x}'+t\boldsymbol{\delta}$, $\|\psi(\mathbf{x})-\psi(\mathbf{x}')\|\leq\int_0^1\|\tfrac{d}{dt}\psi(\mathbf{x}(t))\|dt$. For IQP, $\partial_{u_j}$ of each $U_Z$ layer brings down the generator $Z_j+\sum_{k\neq j}u_kZ_jZ_k$ of norm at most $1+\|u\|_1$, and there are two layers, so $\|\tfrac{d}{dt}\psi\|\leq2\lambda\|\boldsymbol{\delta}\|_1(1+\lambda\|\mathbf{x}(t)\|_1)$ with $\|\mathbf{x}(t)\|_1\leq n\pi$. For the Hamiltonian map, every Trotter factor $e^{-i\lambda x_jh_j/T}$ contributes at most $\lambda|\delta_j|\,\|h_j\|/T$ with $\|h_j\|=3$, and the $T$ steps sum to $3\lambda\|\boldsymbol{\delta}\|_1$. Squaring gives~(\ref{eq:lipiqp}) and~(\ref{eq:lipham}); $\|\boldsymbol{\delta}\|_1\leq n\pi$ gives the last statement.
+\end{IEEEproof}
+
+\begin{corollary}[What bandwidth scaling does and does not guarantee]\label{cor:universal}
+(i) \emph{Measurability holds for every dataset.} For $\lambda\lesssim1/(n\pi)$, Proposition~\ref{prop:small} applies, $1-K=\lambda^{2}q+O(\lambda^{3})$ with $q=\|\boldsymbol{\delta}\|^{2}$ (IQP), hence $\mathrm{Var}(K)=\lambda^{4}\mathrm{Var}(q)+O(\lambda^{5})$ and, from~(\ref{eq:nstar}),
+\begin{equation}
+N^{*}\approx\frac{E[q]}{\lambda^{2}\,\mathrm{Var}(q)}.
+\label{eq:nstar_small}
+\end{equation}
+This is polynomial: for i.i.d.\ coordinates $E[q]$ and $\mathrm{Var}(q)$ both grow like $n$, so $N^{*}\propto1/\lambda^{2}\propto n^{2}$, instead of the $2^{n}$ of~(\ref{eq:haar}). The variance is never exponentially small unless all data points coincide. (ii) \emph{There is a trade-off.} Shrinking $\lambda$ keeps $K$ near 1 but raises $N^{*}$ as $1/\lambda^{2}$, so the best $\lambda$ depends on the data and must be chosen, as we do, by cross-validation. (iii) \emph{Accuracy is not guaranteed.} In this regime the kernel equals an RBF kernel on the same features to second order, so the quantum classifier reduces to an RBF classifier with $\gamma=\lambda^{2}$ and cannot be expected to beat a tuned RBF classifier; whether that classifier is accurate depends on the data, not on the bandwidth.
+\end{corollary}
+For uniform data on $[0,\pi]$, $E[q]=n\pi^{2}/6$ and $\mathrm{Var}(q)=7n\pi^{4}/180$, so~(\ref{eq:nstar_small}) gives $N^{*}\approx0.43/\lambda^{2}$. Numerically, on random data in $[0,\pi]^{n}$ ($n=4,8,12$; $c=0.05,0.1,0.3$), no pair violated~(\ref{eq:lipiqp}) or~(\ref{eq:lipham}), and the measured IQP variance agreed with $\lambda^{4}\mathrm{Var}(q)$ to within 1\%.
+
+\begin{proposition}[Scaled bandwidth]\label{prop:scaled}
+For $\mathbf{x},\mathbf{x}'\sim\mathcal{N}(0,I_n)$ and the RBF kernel with $\gamma=g/n$, $E[K]=(1+4\gamma)^{-n/2}$, $E[K^{2}]=(1+8\gamma)^{-n/2}$, and as $n\to\infty$, $\mathrm{Var}(K)=8g^{2}e^{-4g}/n+O(n^{-2})$. The variance is largest at $g=\tfrac12$, where $N^{*}\to\tfrac{e-1}{2}\,n\approx0.86\,n$.
+\end{proposition}
+\begin{IEEEproof}
+Each $\delta_j\sim\mathcal{N}(0,2)$ gives $E\,e^{-a\delta_j^{2}}=(1+4a)^{-1/2}$. Expanding $-\tfrac n2\ln(1+8g/n)=-4g+16g^{2}/n+O(n^{-2})$ and $-n\ln(1+4g/n)=-4g+8g^{2}/n+O(n^{-2})$ gives $\mathrm{Var}=e^{-4g}(e^{16g^{2}/n}-e^{8g^{2}/n})$. Maximizing $g^{2}e^{-4g}$ gives $g=\tfrac12$; there $E[K(1-K)]\to e^{-1}-e^{-2}$ and~(\ref{eq:nstar}) gives the stated $N^{*}$.
+\end{IEEEproof}
+A bandwidth that shrinks like $1/\sqrt{n}$ thus replaces the $2^{n}$ shots of~(\ref{eq:haar}) by a number linear in $n$.
+
+\textbf{Hardware noise.} If a kernel circuit acts as a global depolarizing channel with survival probability $f$, the measured value is $fK+(1-f)/D$. The diagonal circuits ($K=1$) then give $f=(K_{ii}-1/D)/(1-1/D)$, the mean is pulled towards $1/D$, and the spread shrinks to $f^{2}\mathrm{Var}(K)$, so noise adds its own concentration~\cite{thanasilp2024concentration}. We test this simple model on the device data.
+
+\section{Results}
+\subsection{Concentration at $\lambda=1$ (H1)}
+Fig.~\ref{fig:lambda1} shows the variance and the test accuracy of the same model at $\lambda=1$. For the IQP kernel the variance falls on all six datasets, by four to six orders of magnitude from $n=2$ to 16, with slopes between $-0.64$ and $-1.04$ per qubit (Table~\ref{tab:slopes}); every 95\% interval lies below zero, so H1 is not rejected for any dataset. The decay is close to exponential ($R^{2}_{\exp}\geq0.96$) but slower than the Haar rate $-1.386$ of Proposition~\ref{prop:haar}, and the variance at $n=16$ stays far above the Haar value $2.3\times10^{-10}$. As the variance falls, IQP accuracy at $\lambda=1$ falls too, to 52\% (synthetic), 63\% (Speech, breast cancer) and 73--91\% (the others) at $n=16$. At $n=16$ the IQP spread is already below the 5{,}000-shot noise on breast cancer (ratio 0.8) and synthetic data (0.4). The Hamiltonian kernel behaves differently: its variance falls only slowly (slopes $-0.07$ to $-0.39$), stays between $3\times10^{-4}$ and $3\times10^{-2}$ at 17 qubits, and at $n=16$ its accuracy at $\lambda=1$ is 75.5--96\%. Its slopes are also negative, so by our sign-only criterion H1 is not rejected for it either, although its decay is weak. A likely reason is that Heisenberg bonds conserve total spin, so the map cannot spread its states over the whole Hilbert space; we have not tested this. On Speech Commands we drop the nine pairs of identical training clips (Week 2), whose kernel value is 1 at every width.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/lambda1.pdf}
+\caption{The same model at $\lambda=1$: off-diagonal kernel variance (left) and test accuracy (right) against the number of components, for the IQP (top) and Hamiltonian (bottom) kernels on six datasets. Dashed: Haar limit~(\ref{eq:haar}) for $n$ (IQP) and $n+1$ (Hamiltonian) qubits. Dotted: chance.}
+\label{fig:lambda1}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Concentration at $\lambda=1$}
+\label{tab:slopes}
+\setlength{\tabcolsep}{2.4pt}
+\scriptsize
+\begin{tabular}{llcccc}
+\toprule
+Data & Map & Slope [95\% interval] & $R^{2}_{\exp}$ & $R^{2}_{\mathrm{pow}}$ & Var, $n=16$ \\
+\midrule
+Fashion-MNIST & IQP & $-0.64$ [$-0.67, -0.60$] & 0.975 & 0.967 & $8.7\times10^{-6}$ \\
+ & Ham & $-0.08$ [$-0.08, -0.08$] & 0.928 & 0.954 & $2.8\times10^{-2}$ \\
+AG News & IQP & $-0.83$ [$-0.87, -0.79$] & 0.989 & 0.882 & $2.1\times10^{-6}$ \\
+ & Ham & $-0.07$ [$-0.08, -0.07$] & 0.962 & 0.829 & $3.0\times10^{-2}$ \\
+Speech Commands & IQP & $-1.03$ [$-1.04, -1.02$] & 0.988 & 0.958 & $4.3\times10^{-8}$ \\
+ & Ham & $-0.31$ [$-0.32, -0.30$] & 0.997 & 0.934 & $1.1\times10^{-3}$ \\
+Digits & IQP & $-0.73$ [$-0.77, -0.69$] & 0.960 & 0.981 & $2.2\times10^{-6}$ \\
+ & Ham & $-0.12$ [$-0.13, -0.12$] & 0.986 & 0.943 & $1.3\times10^{-2}$ \\
+Breast cancer & IQP & $-0.99$ [$-1.01, -0.98$] & 0.993 & 0.937 & $1.2\times10^{-7}$ \\
+ & Ham & $-0.14$ [$-0.15, -0.13$] & 0.985 & 0.931 & $1.1\times10^{-2}$ \\
+Synthetic & IQP & $-1.04$ [$-1.05, -1.04$] & 0.988 & 0.957 & $3.8\times10^{-8}$ \\
+ & Ham & $-0.39$ [$-0.39, -0.38$] & 0.988 & 0.888 & $3.3\times10^{-4}$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\footnotesize Slope of $\ln\mathrm{Var}(K)$ per physical qubit, bootstrap over points; $R^{2}$ of exponential and power-law fits. Haar value at 16 (17) qubits: $2.3\times10^{-10}$ ($5.8\times10^{-11}$). Speech: nine identical pairs removed.}
+\end{table}
+
+\subsection{Bandwidth scaling}
+Fig.~\ref{fig:bandwidth} shows the variance and the accuracy of the same model against $\lambda$ at $n=16$. Below $\lambda=0.1$ the six variance curves are parallel straight lines: between $\lambda=0.003$ and 0.03 their log--log slope is 4.03 to 4.04 (IQP) and 3.97 to 3.98 (Hamiltonian) on every dataset, the $\lambda^{4}$ law of Corollary~\ref{cor:universal}. The trade-off of that corollary is also visible: at $\lambda=0.003$ the spread is below the 5{,}000-shot noise on all six datasets (ratio 0.04--0.41), although accuracy there is unchanged. The variance peaks at $\lambda=0.1$--0.3 and, for IQP, collapses at $\lambda=1$, where accuracy drops. Over $\lambda\leq0.3$ the IQP accuracy is nearly flat, except on Digits, where it rises from 80.5\% to 98\%. Table~\ref{tab:selected} lists, for every dataset, the accuracy of each cross-validated model at $n=4$, 8, 12 and 16 together with its selected $\lambda$ or $\gamma$; the full grid over all $n$ and $\lambda$ is in the repository. The selected $\lambda$ lies between 0.003 and 1 and is most often 0.1 or 0.3; it is never 0.003 under 5{,}000 shots.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.96\textwidth]{figures/bandwidth.pdf}
+\caption{Bandwidth scaling at $n=16$: off-diagonal kernel variance (left) and test accuracy of the same model (right) against $\lambda$, exact kernels. The straight left part of (a) and (c) has slope 4 (Corollary~\ref{cor:universal}).}
+\label{fig:bandwidth}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Test Accuracy (\%) of the Cross-Validated Models, with the Selected $\lambda$ or $\gamma$ in Parentheses}
+\label{tab:selected}
+\setlength{\tabcolsep}{4pt}
+\footnotesize
+\begin{tabular}{llccccccc}
+\toprule
+Dataset & $n$ / qubits & IQP exact & IQP 5k & Ham.\ exact & Ham.\ 5k & RBF ($\gamma$) & Laplacian ($\gamma$) & Linear \\
+\midrule
+\multirow{4}{*}{Fashion-MNIST} & 4 / 5 & 94.0 (0.03) & 95.0 (0.3) & 95.0 (0.003) & 95.0 (0.03) & 94.5 (0.032) & 94.5 (0.0032) & 94.0 \\
+ & 8 / 9 & 94.5 (0.1) & 94.5 (0.3) & 94.5 (0.01) & 94.5 (0.1) & 94.5 (0.01) & 95.0 (0.032) & 94.0 \\
+ & 12 / 13 & 95.0 (0.03) & 93.5 (0.03) & 94.0 (0.1) & 95.0 (0.1) & 95.5 (0.032) & 95.0 (0.00032) & 94.5 \\
+ & 16 / 17 & 95.0 (0.01) & 92.5 (0.1) & 94.0 (0.01) & 94.5 (0.03) & 95.0 (0.0001) & 95.5 (0.00032) & 94.5 \\
+\midrule
+\multirow{4}{*}{AG News} & 4 / 5 & 79.0 (0.1) & 78.0 (0.1) & 77.5 (1) & 76.0 (0.3) & 80.0 (1) & 76.5 (1) & 78.5 \\
+ & 8 / 9 & 77.0 (0.3) & 76.0 (0.3) & 76.5 (0.3) & 75.5 (1) & 77.0 (1) & 77.5 (0.001) & 79.0 \\
+ & 12 / 13 & 75.5 (0.1) & 73.0 (0.3) & 75.5 (0.3) & 74.5 (1) & 75.5 (1) & 76.0 (0.32) & 78.0 \\
+ & 16 / 17 & 76.5 (0.3) & 78.0 (0.1) & 74.5 (0.3) & 74.5 (1) & 75.0 (0.32) & 76.5 (0.01) & 77.0 \\
+\midrule
+\multirow{4}{*}{Speech Commands} & 4 / 5 & 84.0 (0.3) & 80.5 (0.3) & 81.0 (0.3) & 80.5 (0.3) & 84.0 (3.2) & 82.5 (1) & 77.0 \\
+ & 8 / 9 & 94.5 (0.3) & 94.5 (0.3) & 94.0 (0.1) & 94.0 (0.3) & 94.5 (0.32) & 95.5 (1) & 89.5 \\
+ & 12 / 13 & 94.0 (0.1) & 94.0 (0.3) & 93.0 (0.3) & 95.0 (0.3) & 95.0 (0.32) & 94.5 (0.32) & 93.5 \\
+ & 16 / 17 & 94.0 (0.1) & 94.5 (0.3) & 92.5 (0.1) & 95.0 (0.3) & 92.5 (0.032) & 95.5 (0.32) & 94.5 \\
+\midrule
+\multirow{4}{*}{Digits} & 4 / 5 & 91.0 (0.3) & 89.0 (0.3) & 92.5 (1) & 89.5 (1) & 93.0 (10) & 92.5 (3.2) & 74.0 \\
+ & 8 / 9 & 95.5 (0.3) & 97.0 (0.3) & 95.0 (0.3) & 95.0 (1) & 95.5 (3.2) & 96.0 (1) & 81.0 \\
+ & 12 / 13 & 97.5 (0.3) & 96.5 (0.3) & 97.5 (1) & 96.0 (1) & 97.5 (1) & 98.0 (0.32) & 82.0 \\
+ & 16 / 17 & 97.5 (0.3) & 97.0 (0.3) & 95.0 (1) & 97.0 (1) & 97.5 (1) & 96.5 (1) & 87.5 \\
+\midrule
+\multirow{4}{*}{Breast cancer} & 4 / 5 & 95.0 (0.1) & 97.0 (0.3) & 95.0 (0.3) & 93.0 (0.3) & 97.0 (1) & 92.0 (0.0032) & 96.0 \\
+ & 8 / 9 & 95.0 (0.1) & 97.0 (0.1) & 95.0 (0.1) & 95.0 (0.3) & 95.0 (0.01) & 94.0 (0.00032) & 96.0 \\
+ & 12 / 13 & 97.0 (0.03) & 95.0 (0.1) & 97.0 (0.1) & 96.0 (0.3) & 97.0 (0.032) & 97.0 (0.1) & 98.0 \\
+ & 16 / 17 & 98.0 (0.03) & 97.0 (0.1) & 96.0 (0.1) & 96.0 (0.1) & 98.0 (0.032) & 97.0 (0.0032) & 95.0 \\
+\midrule
+\multirow{4}{*}{Synthetic} & 4 / 5 & 79.5 (0.3) & 78.0 (0.1) & 79.0 (0.3) & 79.5 (0.1) & 78.5 (0.1) & 80.5 (0.0001) & 78.5 \\
+ & 8 / 9 & 78.5 (0.03) & 80.0 (0.1) & 78.0 (0.03) & 77.0 (0.3) & 78.5 (0.0032) & 79.0 (0.32) & 78.5 \\
+ & 12 / 13 & 78.5 (0.1) & 78.5 (0.1) & 78.5 (0.1) & 79.0 (0.3) & 78.5 (0.00032) & 80.0 (0.0001) & 79.0 \\
+ & 16 / 17 & 79.0 (0.01) & 79.0 (0.1) & 78.5 (0.1) & 79.0 (0.1) & 78.5 (0.0001) & 81.0 (0.32) & 79.0 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\textwidth}{\footnotesize Qubits: $n$ for IQP and $n+1$ for the Hamiltonian map. 5k: 5{,}000 shots per kernel entry, with $\lambda$ and $C$ selected under shots. Test sets: 200 samples (breast cancer: 100).}
+\end{table*}
+
+\subsection{Falsifier at $n=16$ (H2)}
+Table~\ref{tab:formal} applies the proposal's criteria to the 5{,}000-shot models. Criterion (a) holds everywhere: at the selected $\lambda$ the spread is 35 to 1{,}547 times the single-entry shot noise. Criterion (b) holds everywhere ($p\leq1.3\times10^{-12}$). For criterion (c), no quantum model is significantly worse than RBF (McNemar $p\geq0.06$), so \emph{H2 is not rejected on any dataset}. The Week 2 rejection for the IQP kernel on Speech Commands does not recur with $[0,\pi]$ features (94.5\% vs.\ RBF 92.5\%). Against the other classical kernels, the Fashion-MNIST IQP kernel is worse than Laplacian (92.5\% vs.\ 95.5\%, $p=0.031$), and both quantum kernels beat the linear SVM on Digits (97.0\% vs.\ 87.5\%, $p<0.001$), where a linear model is too simple. With 36 tests and no multiplicity correction, the single $p=0.031$ is weak evidence.
+
+\begin{table}[t]
+\centering
+\caption{Falsifier at $n=16$, 5{,}000 Shots}
+\label{tab:formal}
+\setlength{\tabcolsep}{2pt}
+\scriptsize
+\begin{tabular}{llcccccccl}
+\toprule
+& & & Acc. & Spread/ & \multicolumn{3}{c}{McNemar $p$ vs.} & \\
+\cmidrule(lr){6-8}
+Data & Map & $\lambda^{*}$ & (\%) & noise & RBF & Lapl. & Lin. & H2 \\
+\midrule
+Fashion-MNIST & IQP & 0.1 & 92.5 & 211 & 0.062 & 0.031 & 0.219 & not rejected \\
+ & Ham & 0.03 & 94.5 & 35 & 1.000 & 0.625 & 1.000 & not rejected \\
+AG News & IQP & 0.1 & 78.0 & 234 & 0.180 & 0.581 & 0.774 & not rejected \\
+ & Ham & 1 & 74.5 & 1,547 & 1.000 & 0.344 & 0.302 & not rejected \\
+Speech Commands & IQP & 0.3 & 94.5 & 137 & 0.454 & 0.774 & 1.000 & not rejected \\
+ & Ham & 0.3 & 95.0 & 756 & 0.227 & 1.000 & 1.000 & not rejected \\
+Digits & IQP & 0.3 & 97.0 & 931 & 1.000 & 1.000 & $<$0.001 & not rejected \\
+ & Ham & 1 & 97.0 & 1,096 & 1.000 & 1.000 & $<$0.001 & not rejected \\
+Breast cancer & IQP & 0.1 & 97.0 & 303 & 1.000 & 1.000 & 0.625 & not rejected \\
+ & Ham & 0.1 & 96.0 & 337 & 0.625 & 1.000 & 1.000 & not rejected \\
+Synthetic & IQP & 0.1 & 79.0 & 90 & 1.000 & 0.289 & 1.000 & not rejected \\
+ & Ham & 0.1 & 79.0 & 131 & 1.000 & 0.424 & 1.000 & not rejected \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The theory on the Week 2 features}
+Fig.~\ref{fig:formula} tests Theorem~\ref{thm:iqp} on the Week 2 (standardized) features at $\lambda=1$, where the inputs are centered. With the measured PCA variances and no fitted parameter, the one-round formula predicts the two-round mean at $n=16$ as $1.99\times10^{-5}$ on Fashion-MNIST and $1.81\times10^{-5}$ on Speech Commands, against $2.11\times10^{-5}$ and $1.79\times10^{-5}$ measured. Both datasets have a large total variance (550 and 714), so by~(\ref{eq:rule}) they sit at the Haar limit; their Week 2 slopes ($-1.34$ and $-1.36$) are close to $-1.386$. AG News has total variance 67, so $n_c\approx12$, and its decay slows as predicted, though the formula underestimates its mean 4.6-fold because the data are not Gaussian.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/formula.pdf}
+\caption{Week 2 features at $\lambda=1$: mean off-diagonal IQP kernel (markers) against the one-round formula~(\ref{eq:iqp}) with the measured component variances (lines).}
+\label{fig:formula}
+\end{figure}
+
+\subsection{IBM hardware}
+Table~\ref{tab:hw} compares the device with the exact kernel and with the calibrated noise model. At $n=2$ (4 two-qubit gates) the device reproduces the exact spread on all three datasets. At $n=4$ (66 gates) the device spread is a third to a half of the exact one, and at $n=6$ (206 gates) it is 4--12\% of it and its 95\% interval includes zero on all three datasets: noise alone has made the kernel unmeasurable with 1{,}000 shots. The diagonal circuits fall to 0.51--0.63 at $n=4$ and 0.23--0.30 at $n=6$, well below the 0.81 and 0.52 of the noise model built from the same day's calibration, so that model underestimates the device noise. The global-depolarizing model, with $f$ estimated from the diagonals alone, predicts the device spread to within its interval in all nine blocks. On hardware, therefore, the three datasets become indistinguishable: they are driven to the same $1/D$ value at the same rate, set by the circuit depth rather than by the data. No hardware accuracy was measured; the final models will be run once the simulations are settled.
+
+\begin{table}[t]
+\centering
+\caption{IQP at $\lambda=1$ on \texttt{ibm\_marrakesh} (Variances $\times10^{3}$)}
+\label{tab:hw}
+\setlength{\tabcolsep}{2.4pt}
+\scriptsize
+\begin{tabular}{lccccccc}
+\toprule
+& & & Noise & Device [95\%] & Depol. & \multicolumn{2}{c}{Diagonal} \\
+\cmidrule(lr){7-8}
+Data & $n$ & Exact & model & & model & Model & Device \\
+\midrule
+Fashion-MNIST & 2 & 55.80 & 51.95 & 51.30 [16.76, 96.10] & 51.94 & 0.98 & 0.97 \\
+ & 4 & 4.09 & 2.51 & 1.47 [0.33, 3.04] & 1.15 & 0.80 & 0.56 \\
+ & 6 & 0.22 & 0.07 & 0.02 [-0.00, 0.04] & 0.01 & 0.53 & 0.25 \\
+AG News & 2 & 61.42 & 58.53 & 55.44 [25.13, 92.55] & 55.88 & 0.97 & 0.97 \\
+ & 4 & 2.90 & 1.87 & 1.48 [0.44, 2.27] & 1.06 & 0.81 & 0.63 \\
+ & 6 & 0.83 & 0.30 & 0.10 [-0.00, 0.25] & 0.07 & 0.53 & 0.30 \\
+Speech Commands & 2 & 59.05 & 54.45 & 52.25 [25.40, 70.60] & 54.21 & 0.98 & 0.97 \\
+ & 4 & 6.04 & 3.94 & 1.95 [0.61, 3.12] & 1.38 & 0.81 & 0.51 \\
+ & 6 & 0.25 & 0.06 & 0.01 [-0.01, 0.03] & 0.01 & 0.52 & 0.23 \\
+\bottomrule
+\end{tabular}
+
+\vspace{3pt}
+\parbox{\columnwidth}{\footnotesize Week 2 features, 10 points (45 pairs) per block, 1{,}000 shots. Noise model: Aer model from the day's calibration. Depol.: $f^{2}\mathrm{Var}(K)$ with $f$ from the device diagonals.}
+\end{table}
+
+
+\section{Discussion and Conclusion}
+\textbf{What holds for every dataset.} Lemma~\ref{lem:bounds} and Theorem~\ref{thm:universal} need no assumption on the data beyond boundedness. Every dataset has the same floor $1/D$, and with $\lambda\propto1/n$ every dataset keeps its kernel values near 1, with a variance that scales as $\lambda^{4}$ and a shot cost that is polynomial in $n$. The experiments agree: the $\lambda^{4}$ law appears with the same slope on all six datasets (Fig.~\ref{fig:bandwidth}), and with a cross-validated $\lambda$ the falsifier rejects no quantum model on any of them. On hardware, noise drives all three main datasets to the same floor at the same rate.
+
+\textbf{What depends on the data.} How fast a kernel concentrates at $\lambda=1$ depends on the data and the map: centered data with a large total variance reach the Haar rate (Week 2: Fashion-MNIST, Speech), data with a small total variance decay more slowly (AG News), $[0,\pi]$ features give IQP slopes from $-0.64$ to $-1.04$, and the Hamiltonian map barely concentrates. So the claim that every dataset concentrates in the same way is not true, and the theory says why: the rate is set by the total variance in bandwidth units (Corollary~\ref{cor:limits}).
+
+\textbf{Cost of the remedy.} Bandwidth scaling works by making the quantum kernel agree with an RBF kernel (Proposition~\ref{prop:small}), and too small a $\lambda$ fails criterion (a) again, as at $\lambda=0.003$. Accordingly, no quantum model is significantly better than every classical kernel: at $n=16$ the best classical kernel matches or beats the best quantum kernel on five of six datasets, and on AG News the IQP kernel's 78.0\% is not significantly above the linear SVM's 77.0\%. We find no quantum advantage.
+
+\textbf{Limitations.} One test split per dataset, 36 McNemar tests without correction, and a six-value $\lambda$ grid. The universal bounds are loose (at $c=0.1$ they guarantee $K\geq0.95$ where we observe $K\geq0.997$). Theorem~\ref{thm:iqp} covers one IQP round and centered Gaussian inputs. The hardware run used the Week 2 features and measured kernel entries only, not accuracy. The Speech data contain nine identical training pairs.
+
+\textbf{Next steps.} (i) Agree that the simulations are complete; (ii) run the final cross-validated models on IBM hardware at 2--4 qubits, including test accuracy, within the remaining $\approx330$~s of QPU time; (iii) repeated splits with multiplicity correction; (iv) a direct test of the spin-conservation explanation for the Hamiltonian map.
+
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

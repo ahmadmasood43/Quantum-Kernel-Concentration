@@ -1,0 +1,22 @@
+{
+ "prepared_utc": "2026-11-29T16:01:14.170460+00:00",
+ "backend": "ibm_marrakesh",
+ "circuits": 450,
+ "shots": 1000,
+ "lam": 1.0,
+ "qubits": [
+  2,
+  4,
+  6
+ ],
+ "points": 10,
+ "diagonal": 5,
+ "seed": 0,
+ "ideal_max_z": 4.238609279608994,
+ "passed": true,
+ "estimate_charged_s": 123,
+ "cap_s": 240,
+ "remaining_s": 457,
+ "max_two_qubit": 206,
+ "max_depth": 457
+}

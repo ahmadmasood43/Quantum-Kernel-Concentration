@@ -1,0 +1,5 @@
+model,condition,scale,C,test_accuracy,p_chance,spread_over_floor,RBF_accuracy,RBF_only_quantum,RBF_only_classical,RBF_p,Laplacian_accuracy,Laplacian_only_quantum,Laplacian_only_classical,Laplacian_p,Linear_accuracy,Linear_only_quantum,Linear_only_classical,Linear_p
+Hamiltonian,5000,0.1,0.5,0.79,2.551910271355346e-17,131.1392498473031,0.785,8,7,1.0,0.81,5,9,0.4239501953125,0.79,8,8,1.0
+Hamiltonian,exact,0.1,8.0,0.785,9.477564253494988e-17,131.1392498473031,0.785,5,5,1.0,0.81,3,8,0.2265625,0.79,4,5,1.0
+IQP,5000,0.1,0.5,0.79,2.551910271355346e-17,90.18445200249671,0.785,4,3,1.0,0.81,2,6,0.2890625,0.79,3,3,1.0
+IQP,exact,0.01,32.0,0.79,2.551910271355346e-17,0.4351896540429097,0.785,1,0,1.0,0.81,0,4,0.125,0.79,0,0,1.0

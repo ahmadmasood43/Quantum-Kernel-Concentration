@@ -1,0 +1,44 @@
+% Circuits as implemented in notebooks/QML_Kernel_Bandwidth*.ipynb (feature_circuit, overlap_circuit).
+\begin{tikzpicture}
+\tikzset{panel/.style={anchor=base west, font=\normalsize}}
+\node[anchor=north west] at (0,0) {%
+\begin{quantikz}[row sep=0.3cm, column sep=0.24cm]
+\lstick{$\ket{0}$} & \gate{H}\gategroup[4,steps=8,style={dashed,rounded corners,inner xsep=3pt,inner ysep=2pt},label style={anchor=south}]{repeat twice} & \gate{R_z(-2u_1)} & \ctrl{1} & \ctrl{2} & \ctrl{3} & & & & \\
+\lstick{$\ket{0}$} & \gate{H} & \gate{R_z(-2u_2)} & \control{} & & & \ctrl{1} & \ctrl{2} & & \\
+\lstick{$\ket{0}$} & \gate{H} & \gate{R_z(-2u_3)} & & \control{} & & \control{} & & \ctrl{1} & \\
+\lstick{$\ket{0}$} & \gate{H} & \gate{R_z(-2u_4)} & & & \control{} & & \control{} & \control{} &
+\end{quantikz}};
+\node[panel] at (0,-0.75) {(a) IQP map};
+\node[anchor=north west] at (8.0,0) {%
+\begin{quantikz}[row sep=0.3cm, column sep=0.24cm]
+\lstick{$\ket{0}$} & \gate{R_y(\theta_1)} & \gate{R_z(\phi_1)} & & \gate[2]{e^{-i\lambda x_1 h_{12}/T}}\gategroup[4,steps=3,style={dashed,rounded corners,inner xsep=3pt,inner ysep=2pt},label style={anchor=south}]{repeat $T=40$ times} & & & \\
+\lstick{$\ket{0}$} & \gate{R_y(\theta_2)} & \gate{R_z(\phi_2)} & & & \gate[2]{e^{-i\lambda x_2 h_{23}/T}} & & \\
+\lstick{$\ket{0}$} & \gate{R_y(\theta_3)} & \gate{R_z(\phi_3)} & & & & \gate[2]{e^{-i\lambda x_3 h_{34}/T}} & \\
+\lstick{$\ket{0}$} & \gate{R_y(\theta_4)} & \gate{R_z(\phi_4)} & & & & &
+\end{quantikz}};
+\node[panel] at (8.0,-0.75) {(b) Hamiltonian map};
+\node[anchor=west] (c) at (0,-6.45) {%
+\begin{quantikz}[row sep=0.3cm, column sep=0.28cm]
+\lstick{$\ket{0^n}$} & \qwbundle{n} & \gate{U(\mathbf{x}_i)} & \gate{U^\dagger(\mathbf{x}_j)} & \meter{}
+\end{quantikz}};
+\node[anchor=west] at (c.east) {$K_{ij}=\Pr(0^n)$};
+\node[panel] at (0,-5.5) {(c) Kernel entry};
+\node[anchor=west] (d) at (8.0,-6.45) {%
+\begin{quantikz}[row sep=0.4cm, column sep=0.2cm]
+ & \ctrl{1} & \\
+ & \control{} &
+\end{quantikz}};
+\node[anchor=west] (eq) at (d.east) {$=$};
+\node[anchor=west] at (eq.east) {%
+\begin{quantikz}[row sep=0.1cm, column sep=0.2cm]
+ & \ctrl{1} & & \ctrl{1} & \\
+ & \targ{} & \gate{R_z(-2u_ju_k)} & \targ{} &
+\end{quantikz}};
+\node[panel] at (8.0,-5.5) {(d) $ZZ$ rotation};
+\node[anchor=west] at (14.0,-6.45) {%
+\begin{quantikz}[row sep=0.1cm, column sep=0.2cm]
+ & \gate[2]{R_{XX}} & \gate[2]{R_{YY}} & \gate[2]{R_{ZZ}} & \\
+ & & & &
+\end{quantikz}};
+\node[panel] at (14.0,-5.5) {(e) Bond $h_{jk}$};
+\end{tikzpicture}
