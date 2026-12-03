@@ -1,0 +1,7 @@
+{
+ "job_id": "dc8r0kmuqakc73dqsbu0",
+ "backend": "ibm_marrakesh",
+ "shots": 500,
+ "circuits": 1152,
+ "submitted_utc": "2026-12-03T18:09:23.109409+00:00"
+}
